@@ -118,20 +118,26 @@ bool ov::pass::SDPAToPagedAttention::run_on_model(const std::shared_ptr<ov::Mode
 
     ResultVector score_results;
 
+    bool mrope = false;
     std::shared_ptr<v0::Parameter> position_ids;
     if (!get_parameter(model, "position_ids")) {
         position_ids = setName(std::make_shared<v0::Parameter>(element::i64, PartialShape{-1}), "position_ids");
         model->add_parameters({position_ids});
     } else {
         position_ids = ov::as_type_ptr<v0::Parameter>(model->input("position_ids").get_node_shared_ptr());
-        position_ids->set_partial_shape(PartialShape{-1});
-        position_ids->validate_and_infer_types();
+        mrope = position_ids->get_partial_shape().size() == 3;
+        if (!mrope) {
+            position_ids->set_partial_shape(PartialShape{-1});
+            position_ids->validate_and_infer_types();
+        }
     }
     auto position_ids_target_inputs = position_ids->get_output_target_inputs(0);
     auto unsqueezed_position_ids =
         std::make_shared<v0::Unsqueeze>(position_ids, v0::Constant::create(element::i32, Shape{}, {1}));
-    for (const auto& target : position_ids_target_inputs) {
-        target.replace_source_output(unsqueezed_position_ids);
+    if (!mrope) {
+        for (const auto& target : position_ids_target_inputs) {
+            target.replace_source_output(unsqueezed_position_ids);
+        }
     }
 
     int layer_index = 0;
